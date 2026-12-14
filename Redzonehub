@@ -1,0 +1,341 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+if playerGui:FindFirstChild("RedZoneHubGui") then
+	playerGui.RedZoneHubGui:Destroy()
+end
+
+local recording = false
+local playing = false
+local menuOpen = true
+local frames = {}
+local recordConn = nil
+local recordInterval = 0.05
+local lastRecordTime = 0
+
+local function getCharParts()
+	local char = player.Character
+	if not char then return nil end
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hrp or not hum then return nil end
+	return char, hrp, hum
+end
+
+local function tween(obj, props, time)
+	TweenService:Create(obj, TweenInfo.new(time or 0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), props):Play()
+end
+
+-- ScreenGui
+local gui = Instance.new("ScreenGui")
+gui.Name = "RedZoneHubGui"
+gui.ResetOnSpawn = false
+gui.Parent = playerGui
+
+-- Toggle Düyməsi: RedZone hub
+local toggleBtn = Instance.new("TextButton")
+toggleBtn.Name = "RedZoneToggle"
+toggleBtn.Size = UDim2.new(0, 148, 0, 38)
+toggleBtn.Position = UDim2.new(0.04, 0, 0.16, 0)
+toggleBtn.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+toggleBtn.BorderSizePixel = 0
+toggleBtn.Text = "● RedZone hub"
+toggleBtn.TextColor3 = Color3.fromRGB(255, 70, 70)
+toggleBtn.Font = Enum.Font.GothamBlack
+toggleBtn.TextSize = 13
+toggleBtn.Active = true
+toggleBtn.Draggable = true
+toggleBtn.Parent = gui
+
+local toggleCorner = Instance.new("UICorner")
+toggleCorner.CornerRadius = UDim.new(0, 10)
+toggleCorner.Parent = toggleBtn
+
+local toggleStroke = Instance.new("UIStroke")
+toggleStroke.Color = Color3.fromRGB(220, 45, 45)
+toggleStroke.Thickness = 1.5
+toggleStroke.Parent = toggleBtn
+
+-- Əsas Menyu
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainMenu"
+mainFrame.Size = UDim2.new(0, 260, 0, 225)
+mainFrame.Position = UDim2.new(0.04, 0, 0.23, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(16, 16, 21)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = gui
+
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 14)
+mainCorner.Parent = mainFrame
+
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(185, 35, 35)
+mainStroke.Thickness = 1.5
+mainStroke.Parent = mainFrame
+
+local grad = Instance.new("UIGradient")
+grad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(34, 14, 18)),
+	ColorSequenceKeypoint.new(0.45, Color3.fromRGB(16, 16, 21)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(13, 13, 17))
+})
+grad.Rotation = 90
+grad.Parent = mainFrame
+
+-- Header
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 42)
+header.BackgroundColor3 = Color3.fromRGB(26, 14, 18)
+header.BorderSizePixel = 0
+header.Parent = mainFrame
+
+local headerCorner = Instance.new("UICorner")
+headerCorner.CornerRadius = UDim.new(0, 14)
+headerCorner.Parent = header
+
+local accentBar = Instance.new("Frame")
+accentBar.Size = UDim2.new(0, 4, 0, 22)
+accentBar.Position = UDim2.new(0, 12, 0.5, -11)
+accentBar.BackgroundColor3 = Color3.fromRGB(235, 45, 45)
+accentBar.BorderSizePixel = 0
+accentBar.Parent = header
+
+local accentCorner = Instance.new("UICorner")
+accentCorner.CornerRadius = UDim.new(1, 0)
+accentCorner.Parent = accentBar
+
+local titleLbl = Instance.new("TextLabel")
+titleLbl.Size = UDim2.new(1, -30, 1, 0)
+titleLbl.Position = UDim2.new(0, 24, 0, 0)
+titleLbl.BackgroundTransparency = 1
+titleLbl.Text = "REDZONE HUB"
+titleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLbl.Font = Enum.Font.GothamBlack
+titleLbl.TextSize = 15
+titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+titleLbl.Parent = header
+
+local subLbl = Instance.new("TextLabel")
+subLbl.Size = UDim2.new(0, 95, 1, 0)
+subLbl.Position = UDim2.new(1, -105, 0, 0)
+subLbl.BackgroundTransparency = 1
+subLbl.Text = "ACTION LOOP"
+subLbl.TextColor3 = Color3.fromRGB(255, 85, 85)
+subLbl.Font = Enum.Font.GothamBold
+subLbl.TextSize = 10
+subLbl.TextXAlignment = Enum.TextXAlignment.Right
+subLbl.Parent = header
+
+-- Status Kartı
+local statusCard = Instance.new("Frame")
+statusCard.Size = UDim2.new(1, -24, 0, 34)
+statusCard.Position = UDim2.new(0, 12, 0, 50)
+statusCard.BackgroundColor3 = Color3.fromRGB(25, 25, 33)
+statusCard.BorderSizePixel = 0
+statusCard.Parent = mainFrame
+
+local statusCorner = Instance.new("UICorner")
+statusCorner.CornerRadius = UDim.new(0, 9)
+statusCorner.Parent = statusCard
+
+local statusStroke = Instance.new("UIStroke")
+statusStroke.Color = Color3.fromRGB(55, 55, 70)
+statusStroke.Thickness = 1
+statusStroke.Parent = statusCard
+
+local statusText = Instance.new("TextLabel")
+statusText.Size = UDim2.new(1, -16, 1, 0)
+statusText.Position = UDim2.new(0, 8, 0, 0)
+statusText.BackgroundTransparency = 1
+statusText.Text = "Hazır • 0 kadr yaddaşda"
+statusText.TextColor3 = Color3.fromRGB(220, 225, 235)
+statusText.Font = Enum.Font.GothamMedium
+statusText.TextSize = 12
+statusText.TextXAlignment = Enum.TextXAlignment.Left
+statusText.Parent = statusCard
+
+-- Düymə yaradan funksiya
+local function createBtn(text, pos, size, bgColor)
+	local btn = Instance.new("TextButton")
+	btn.Size = size
+	btn.Position = pos
+	btn.BackgroundColor3 = bgColor
+	btn.BorderSizePixel = 0
+	btn.Text = text
+	btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 12
+	btn.Parent = mainFrame
+
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, 9)
+	c.Parent = btn
+
+	local s = Instance.new("UIStroke")
+	s.Color = Color3.fromRGB(255, 255, 255)
+	s.Transparency = 0.88
+	s.Thickness = 1
+	s.Parent = btn
+
+	return btn
+end
+
+local recBtn = createBtn("● Record", UDim2.new(0, 12, 0, 93), UDim2.new(0.5, -16, 0, 38), Color3.fromRGB(185, 35, 45))
+local loopBtn = createBtn("↻ Loop: OFF", UDim2.new(0.5, 4, 0, 93), UDim2.new(0.5, -16, 0, 38), Color3.fromRGB(32, 120, 72))
+local stopBtn = createBtn("■ Stop", UDim2.new(0, 12, 0, 138), UDim2.new(0.5, -16, 0, 34), Color3.fromRGB(52, 52, 66))
+local clearBtn = createBtn("✕ Clear", UDim2.new(0.5, 4, 0, 138), UDim2.new(0.5, -16, 0, 34), Color3.fromRGB(95, 55, 25))
+
+-- Sürət / Interval seçimi
+local speedBtn = createBtn("Sürət: Normal (0.05s)", UDim2.new(0, 12, 0, 179), UDim2.new(1, -24, 0, 32), Color3.fromRGB(30, 30, 40))
+
+local speeds = {
+	{ label = "Sürət: Normal (0.05s)", val = 0.05 },
+	{ label = "Sürət: Cəld (0.03s)", val = 0.03 },
+	{ label = "Sürət: Yüngül (0.08s)", val = 0.08 }
+}
+local speedIdx = 1
+
+speedBtn.MouseButton1Click:Connect(function()
+	speedIdx = speedIdx % #speeds + 1
+	recordInterval = speeds[speedIdx].val
+	speedBtn.Text = speeds[speedIdx].label
+end)
+
+local function setStatus(msg, color, strokeColor)
+	statusText.Text = msg
+	statusText.TextColor3 = color or Color3.fromRGB(220, 225, 235)
+	if strokeColor then
+		statusStroke.Color = strokeColor
+	end
+end
+
+local function stopRecording()
+	recording = false
+	if recordConn then
+		recordConn:Disconnect()
+		recordConn = nil
+	end
+	recBtn.Text = "● Record"
+	recBtn.BackgroundColor3 = Color3.fromRGB(185, 35, 45)
+end
+
+local function stopLoop()
+	playing = false
+	loopBtn.Text = "↻ Loop: OFF"
+	loopBtn.BackgroundColor3 = Color3.fromRGB(32, 120, 72)
+end
+
+-- Toggle aç/bağla
+toggleBtn.MouseButton1Click:Connect(function()
+	menuOpen = not menuOpen
+	if menuOpen then
+		mainFrame.Visible = true
+		tween(mainFrame, { Size = UDim2.new(0, 260, 0, 225) }, 0.22)
+		toggleBtn.Text = "● RedZone hub"
+		toggleStroke.Color = Color3.fromRGB(220, 45, 45)
+	else
+		tween(mainFrame, { Size = UDim2.new(0, 260, 0, 0) }, 0.18)
+		task.delay(0.18, function()
+			if not menuOpen then
+				mainFrame.Visible = false
+			end
+		end)
+		toggleBtn.Text = "○ RedZone hub"
+		toggleStroke.Color = Color3.fromRGB(110, 110, 125)
+	end
+end)
+
+-- Record
+recBtn.MouseButton1Click:Connect(function()
+	if recording then
+		stopRecording()
+		setStatus("Saxlanıldı • " .. #frames .. " kadr", Color3.fromRGB(120, 255, 165), Color3.fromRGB(45, 160, 90))
+		return
+	end
+
+	stopLoop()
+	frames = {}
+	recording = true
+	lastRecordTime = os.clock()
+	recBtn.Text = "■ Stop Rec"
+	recBtn.BackgroundColor3 = Color3.fromRGB(130, 20, 30)
+	setStatus("Yazılır... hərəkət et", Color3.fromRGB(255, 120, 120), Color3.fromRGB(220, 50, 50))
+
+	recordConn = RunService.Heartbeat:Connect(function()
+		if not recording then return end
+		local now = os.clock()
+		if now - lastRecordTime < recordInterval then return end
+		lastRecordTime = now
+
+		local _, hrp, hum = getCharParts()
+		if not hrp or not hum then return end
+
+		table.insert(frames, {
+			cf = hrp.CFrame,
+			vel = hrp.AssemblyLinearVelocity,
+			jump = hum.Jump
+		})
+		setStatus("Yazılır... (" .. #frames .. " kadr)", Color3.fromRGB(255, 140, 140), Color3.fromRGB(220, 50, 50))
+	end)
+end)
+
+-- Loop
+loopBtn.MouseButton1Click:Connect(function()
+	if playing then
+		stopLoop()
+		setStatus("Loop dayandırıldı • " .. #frames .. " kadr", Color3.fromRGB(255, 215, 115), Color3.fromRGB(200, 150, 40))
+		return
+	end
+
+	if #frames < 2 then
+		setStatus("Əvvəl Record edib dayandır!", Color3.fromRGB(255, 110, 110), Color3.fromRGB(200, 50, 50))
+		return
+	end
+
+	stopRecording()
+	playing = true
+	loopBtn.Text = "■ Loop: ON"
+	loopBtn.BackgroundColor3 = Color3.fromRGB(25, 175, 95)
+	setStatus("Loop işləyir... (" .. #frames .. " kadr)", Color3.fromRGB(115, 255, 175), Color3.fromRGB(35, 185, 100))
+
+	task.spawn(function()
+		while playing do
+			for i = 1, #frames do
+				if not playing then break end
+				local _, hrp, hum = getCharParts()
+				if hrp and hum then
+					local d = frames[i]
+					hrp.CFrame = d.cf
+					hrp.AssemblyLinearVelocity = d.vel
+					if d.jump then
+						hum.Jump = true
+					end
+				end
+				task.wait(recordInterval)
+			end
+		end
+	end)
+end)
+
+-- Stop
+stopBtn.MouseButton1Click:Connect(function()
+	stopRecording()
+	stopLoop()
+	setStatus("Dayandırıldı • " .. #frames .. " kadr", Color3.fromRGB(210, 215, 225), Color3.fromRGB(90, 90, 110))
+end)
+
+-- Clear
+clearBtn.MouseButton1Click:Connect(function()
+	stopRecording()
+	stopLoop()
+	frames = {}
+	setStatus("Yaddaş təmizləndi • 0 kadr", Color3.fromRGB(180, 200, 255), Color3.fromRGB(70, 90, 140))
+end)
